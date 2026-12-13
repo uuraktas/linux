@@ -1259,7 +1259,21 @@ static void apple_asp_remove(struct platform_device *pdev)
 
 	dma_free_coherent(asp->dev, ASP_QUEUE_SIZE, asp->q, asp->q_iova);
 
-	writel(0, asp->akf_base + AKF_V1_CPU_CONTROL_START);
+	writel(0, asp->akf_base + AKF_V1_CPU_CONTROL);
+}
+
+static void apple_asp_shutdown(struct platform_device *pdev)
+{
+	dev_notice(&pdev->dev, "Shutting down ASP");
+	struct apple_asp *asp = platform_get_drvdata(pdev);
+
+	for (int i = ASP_QUEUE_TYPE_USERAREA; i < ASP_QUEUE_TYPE_COUNT; i++)
+		blk_mq_freeze_queue_nomemsave(asp->q_data[i].disk->queue);
+	blk_mq_freeze_queue_nomemsave(asp->admin_rq);
+	if (apple_rtkit_is_running(asp->rtk))
+		apple_rtkit_shutdown(asp->rtk);
+
+	writel(0, asp->akf_base + AKF_V1_CPU_CONTROL);
 }
 
 
@@ -1276,7 +1290,7 @@ static struct platform_driver apple_asp_driver = {
 	},
 	.probe = apple_asp_probe,
 	.remove = apple_asp_remove,
-	.shutdown = apple_asp_remove,
+	.shutdown = apple_asp_shutdown,
 };
 
 module_platform_driver(apple_asp_driver);
